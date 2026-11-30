@@ -16,7 +16,7 @@ Install JsonDB Lite as a dependency in your Node.js project:
 npm install jsondb-lite-database
 ```
 
-Use the database directly from JavaScript—**the CLI is optional**. You do not need to run an initialization command or install the package globally. `connect()` creates the configured storage folder automatically:
+Use the database directly from JavaScript. No command-line tool or global installation is needed; `connect()` creates the configured storage folder automatically:
 
 ```js
 const JsonDB = require('jsondb-lite-database');
@@ -40,22 +40,9 @@ main().catch((error) => {
 
 The storage path is relative to the process working directory unless an absolute path is supplied. Configuration can also be loaded from `jsondb.config.json` in the current working directory. Connect options override configuration-file values.
 
-### Optional CLI
-
-The package also provides a `jsondb` CLI for initialization, status checks, and legacy migrations. To use it globally, install globally; otherwise run it through `npx` or your local npm binary:
-
-```sh
-npm install --global jsondb-lite-database
-jsondb --help
-jsondb init
-jsondb status
-```
-
-The CLI is not required for using the JavaScript API. `init` creates a configuration file and default storage folder. `status` reports collection sizes, record counts, and integrity. `jsondb --migrate` migrates legacy collection files after confirmation; `jsondb --migrate --yes` skips the prompt. Migration backs up changed files as `<name>.json.bak`.
-
 ## Configuration
 
-`jsondb init` creates this configuration by default:
+Create an optional `jsondb.config.json` in your application's working directory to configure defaults:
 
 ```json
 {
@@ -69,9 +56,9 @@ The CLI is not required for using the JavaScript API. `init` creates a configura
 }
 ```
 
-`dir` is the collection storage directory, relative to the current working directory (or an absolute path). `pretty` controls JSON formatting for writes. Lock settings are positive integer milliseconds: `timeoutMs` is how long a writer waits, `staleMs` determines when an abandoned lock can be reclaimed, and `retryMs` sets the retry interval. Unknown lock options and invalid values are rejected. The CLI and library read `jsondb.config.json` from the current working directory. Connect options override file settings.
+`dir` is the collection storage directory, relative to the current working directory (or an absolute path). `pretty` controls JSON formatting for writes. Lock settings are positive integer milliseconds: `timeoutMs` is how long a writer waits, `staleMs` determines when an abandoned lock can be reclaimed, and `retryMs` sets the retry interval. Unknown lock options and invalid values are rejected. The library reads `jsondb.config.json` from the current working directory. Connect options override file settings.
 
-Use `connect()` to create the storage directory if needed. You can also override configuration in code:
+`connect()` creates the storage directory if needed. You can also override configuration in code:
 
 ```js
 await db.connect({ dir: './store', pretty: false });
@@ -83,7 +70,7 @@ Queries support exact field matches, the operators `$eq`, `$ne`, `$gt`, `$gte`, 
 
 Aggregation pipelines support `$match`, `$sort`, `$skip`, `$limit`, `$project`, `$unwind`, and `$group`. Group accumulators include `$sum`, `$avg`, `$min`, `$max`, `$first`, `$last`, `$push`, and `$addToSet`. Expressions in project/group stages can refer to fields with a `$fieldName` string.
 
-### Transactions
+## Transactions
 
 Use `db.transaction(collectionNames, callback)` to stage changes across a declared set of collections. The callback receives a transaction object with `collection(name)` methods for `insert`, `find`, `findOne`, `count`, `update`, and `delete`. Throwing from the callback discards the staged changes. A commit journal allows the next connection to finish applying a commit if the process is interrupted. Keep transaction collection names explicit; accessing an undeclared collection throws.
 
