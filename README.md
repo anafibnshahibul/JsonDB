@@ -1,28 +1,28 @@
-# JsonDB Lite
+# JsonDB 2 (beta)
 
-JsonDB Lite is a small, zero-dependency document database for Node.js. It stores each collection as a JSON file and provides atomic file replacement, cross-process write locks, query operators, indexes, aggregation, and journaled multi-collection transactions.
+JsonDB is a local-first document database and dynamic-content toolkit for Node.js. Version 2 adds SQLite-backed collections, a project CLI, JSON Schema-defined content with draft/published revisions, an optional-configured Express API, and TypeScript declarations. The legacy JSON-file API remains available for compatibility.
 
-JsonDB is not a drop-in MongoDB replacement: it is intended for embedded applications and small datasets, not distributed deployments or high-concurrency workloads. Indexes are in-memory and rebuilt when needed. A transaction journal supports recovery after interrupted commits, but this file-based design does not provide MongoDB's full isolation or distributed transaction guarantees.
+**Beta:** APIs and on-disk schema may change. SQLite is a durable embedded database, not a distributed cluster. For multi-instance, high-write production sites, use a network database such as PostgreSQL when an adapter is available and validated; JsonDB 2.0.0-beta.1 does not claim PostgreSQL support or giant-site scale.
 
 ## Requirements
 
-- Node.js 18 or newer
+- Node.js 20 or newer
 
 ## Install from npm
 
-Install JsonDB Lite as a dependency in your Node.js project:
+Install JsonDB as a dependency in your Node.js project:
 
 ```sh
-npm install jsondb-lite-database
+npm install jsondb-lite-database@beta
 ```
 
-Use the database directly from JavaScript. No command-line tool or global installation is needed; `connect()` creates the configured storage folder automatically:
+Use the SQLite-backed database directly from JavaScript. The database file and parent directory are created automatically:
 
 ```js
-const JsonDB = require('jsondb-lite-database');
+const { SqliteDatabase } = require('jsondb-lite-database');
 
 async function main() {
-  const db = await new JsonDB().connect({ dir: './data' });
+  const db = new SqliteDatabase({ filename: './data/site.sqlite' });
   const users = db.collection('users');
 
   const created = await users.insert({ name: 'Ada', active: true });
@@ -30,6 +30,7 @@ async function main() {
 
   await users.update({ _id: created._id }, { active: false });
   console.log(await users.count());
+  await db.close();
 }
 
 main().catch((error) => {
@@ -38,54 +39,104 @@ main().catch((error) => {
 });
 ```
 
-The storage path is relative to the process working directory unless an absolute path is supplied. Configuration can also be loaded from `jsondb.config.json` in the current working directory. Connect options override configuration-file values.
+The legacy file-backed API remains available as `const JsonDB = require('jsondb-lite-database')` for existing applications. New applications should use `SqliteDatabase`. SQLite uses WAL mode; close the database cleanly when shutting down.
 
-## Configuration
+## CLI
 
-Create an optional `jsondb.config.json` in your application's working directory to configure defaults:
+The package installs the `jsondb` executable. Use it without a global install through npx:
 
-```json
-{
-  "dir": "./data",
-  "pretty": true,
-  "lock": {
-    "timeoutMs": 5000,
-    "staleMs": 10000,
-    "retryMs": 15
-  }
-}
+```sh
+npx --yes --package jsondb-lite-database@beta jsondb --help
+npx --yes --package jsondb-lite-database@beta jsondb create ./my-site
 ```
 
-`dir` is the collection storage directory, relative to the current working directory (or an absolute path). `pretty` controls JSON formatting for writes. Lock settings are positive integer milliseconds: `timeoutMs` is how long a writer waits, `staleMs` determines when an abandoned lock can be reclaimed, and `retryMs` sets the retry interval. Unknown lock options and invalid values are rejected. The library reads `jsondb.config.json` from the current working directory. Connect options override file settings.
+Commands include `create`, `status`, `doctor`, `migrate` (alias `migration`), `backup`, `restore`, `import`, `export`, `content:type`, and `serve`. Most database commands accept `--db <file>`; `--json` is available for status automation. `create --force` replaces generated config/example files. Migration supports `--dry-run`, keeps source JSON unchanged, and refuses to import over non-empty collections.
 
-`connect()` creates the storage directory if needed. You can also override configuration in code:
+The server is opt-in. Set `JSONDB_API_TOKEN` and bind to loopback by default:
 
-```js
-await db.connect({ dir: './store', pretty: false });
+```sh
+$env:JSONDB_API_TOKEN = 'replace-with-a-long-random-secret'
+npx --yes --package jsondb-lite-database@beta jsondb serve --host 127.0.0.1 --port 3000
 ```
 
-Available collection methods are `insert(objectOrArray)`, `find(query, options)`, `findOne(query)`, `count(query)`, `update(query, changes, { multi })`, `delete(query, { multi })`, `createIndex(field)`, `dropIndex(field)`, and `aggregate(pipeline)`. Updates shallow-merge the supplied changes; `multi` defaults to `true`. Find options support multi-field `sort`, `skip`, and `limit`.
+For production, terminate TLS at a trusted proxy, store tokens in a secret manager, and add an application-specific authorization layer and rate limiting. The built-in bearer-token check is intentionally minimal and is not a complete internet-facing identity system.
 
-Queries support exact field matches, the operators `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, and `$nin`, and logical operators `$and`, `$or`, and `$nor`. Dotted field names can address nested fields, such as `{ 'profile.city': 'London' }`. Indexes are in-memory equality indexes; they accelerate matching exact indexed fields and are not persisted to disk.
+## Dynamic content
 
-Aggregation pipelines support `$match`, `$sort`, `$skip`, `$limit`, `$project`, `$unwind`, and `$group`. Group accumulators include `$sum`, `$avg`, `$min`, `$max`, `$first`, `$last`, `$push`, and `$addToSet`. Expressions in project/group stages can refer to fields with a `$fieldName` string.
-
-## Transactions
-
-Use `db.transaction(collectionNames, callback)` to stage changes across a declared set of collections. The callback receives a transaction object with `collection(name)` methods for `insert`, `find`, `findOne`, `count`, `update`, and `delete`. Throwing from the callback discards the staged changes. A commit journal allows the next connection to finish applying a commit if the process is interrupted. Keep transaction collection names explicit; accessing an undeclared collection throws.
+Register content types with JSON Schema, then create drafts, revise with optimistic version checks, publish/unpublish, and read history:
 
 ```js
-await db.transaction(['accounts', 'ledger'], async (tx) => {
-  const accounts = tx.collection('accounts');
-  const ledger = tx.collection('ledger');
-  const account = await accounts.findOne({ _id: accountId });
-  if (!account || account.balance < 10) throw new Error('Insufficient funds');
-  await accounts.update({ _id: accountId }, { balance: account.balance - 10 });
-  await ledger.insert({ accountId, amount: -10 });
+const { SqliteDatabase, ContentService } = require('jsondb-lite-database');
+
+const db = new SqliteDatabase({ filename: './data/site.sqlite' });
+const content = new ContentService(db);
+content.defineType('articles', {
+  type: 'object', additionalProperties: false,
+  properties: { title: { type: 'string' }, body: { type: 'string' } },
+  required: ['title', 'body'],
 });
+
+const draft = content.create('articles', { title: 'Welcome', body: 'Hello!' }, { locale: 'en' });
+content.update('articles', draft._id, { title: 'Welcome to the site' }, { expectedVersion: 1 });
+content.setPublished('articles', draft._id, true);
+console.log(content.list('articles', { publishedOnly: true, limit: 20 }));
+console.log(content.history('articles', draft._id));
+await db.close();
 ```
 
-Transactions stage the callback's operations and serialize commits, but ordinary reads do not participate in transaction isolation. For multi-process or high-throughput production databases, use a database engine designed for those guarantees.
+Content documents have a `draft`/`published` status, locale, version, timestamps, and a revision history. JSON Schema validates user-defined content fields. Store large media externally and keep only URLs/metadata in the database.
+
+## Express API
+
+```js
+const express = require('express');
+const { SqliteDatabase, ContentService, createApi } = require('jsondb-lite-database');
+
+const db = new SqliteDatabase({ filename: './data/site.sqlite' });
+const app = express();
+app.use('/api', createApi({
+  db,
+  content: new ContentService(db),
+  authenticate(req, res, next) {
+    if (req.get('authorization') !== `Bearer ${process.env.API_TOKEN}`) {
+      return res.status(401).json({ error: { code: 'UNAUTHORIZED' } });
+    }
+    next();
+  },
+  maxPageSize: 100,
+}));
+app.listen(3000, '127.0.0.1');
+```
+
+`createApi()` requires an authentication middleware explicitly. It offers health and collection document routes plus content routes when a content service is passed. Mount it behind your own HTTPS, rate-limiting, and role-based authorization setup before exposing it publicly.
+
+## TypeScript
+
+Declarations are shipped in `index.d.ts`:
+
+```ts
+import JsonDB = require('jsondb-lite-database');
+
+const db = new JsonDB.SqliteDatabase({ filename: './data/site.sqlite' });
+const articles = new JsonDB.ContentService(db);
+```
+
+## Legacy JSON file API
+
+Version 1.x users can continue with the `JsonDB` constructor and its `.connect()` / `.collection()` API. The CLI can import legacy `<collection>.json` files into SQLite:
+
+```sh
+npx --yes --package jsondb-lite-database@beta jsondb migrate --from ./data --db ./data/site.sqlite --dry-run
+npx --yes --package jsondb-lite-database@beta jsondb migrate --from ./data --db ./data/site.sqlite
+```
+
+Original JSON files are retained. Back up data and inspect the dry-run report before applying. Migration currently imports collections into an empty destination; it is not an in-place conversion.
+
+## Storage, backup, and limits
+
+SQLite stores JSON documents in a single database file, with durable SQLite indexes, WAL mode, and SQLite transactions for individual collection operations. Use `db.backup('./backup.sqlite')` or the CLI backup command. This release has no PostgreSQL adapter, cluster replication, remote object storage, built-in CDN, or visual page editor. The HTTP API is a basic integration surface, not a scaling mechanism.
+
+Available SQLite collection methods include `insert`, `find`, `findOne`, `count`, `update`, `delete`, `createIndex`, `dropIndex`, and `aggregate`. Query operators include exact matches, `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, and logical `$and`, `$or`, `$nor`.
 
 Collection names may contain letters, numbers, underscores, and hyphens. JsonDB adds `_id`, `createdAt`, and `updatedAt` fields to inserted records.
 
