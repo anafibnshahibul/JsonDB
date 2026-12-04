@@ -3,100 +3,88 @@
 require('dotenv').config({ path: require('node:path').join(__dirname, '.env'), quiet: true });
 const path = require('node:path');
 const express = require('express');
-const { SqliteDatabase, ContentService, createApi } = require('../');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const JsonDB = require('../');
 
 const port = Number(process.env.JSONDB_API_PORT || 3000);
 const host = process.env.JSONDB_API_HOST || '127.0.0.1';
-const filename = process.env.JSONDB_DATABASE
-  ? path.resolve(__dirname, process.env.JSONDB_DATABASE)
-  : path.join(__dirname, 'data', 'example.sqlite');
+const dir = path.resolve(__dirname, process.env.JSONDB_DATABASE || './data');
+const sqliteMode = process.env.JSONDB_BACKEND === 'sqlite';
 
-const db = new SqliteDatabase({ filename });
-const content = new ContentService(db);
-const app = express();
+let db;
+let content;
+let closeDatabase;
 
-app.disable('x-powered-by');
-app.use(express.urlencoded({ extended: true }));
-app.use('/api', createApi({
-  db,
-  content,
-  bodyLimit: '100kb',
-  authenticate(req, res, next) {
-    const token = process.env.JSONDB_API_TOKEN;
-    if (!token) return res.status(503).json({ error: { code: 'SERVER_TOKEN_NOT_CONFIGURED' } });
-    if (req.get('authorization') !== `Bearer ${token}`) return res.status(401).json({ error: { code: 'UNAUTHORIZED' } });
-    next();
-  },
-}));
-
-app.use(express.static(path.join(__dirname, 'public')));
-
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
-
-app.get('/partials/products', (req, res) => {
-  const category = typeof req.query.category === 'string' ? req.query.category : 'all';
-  const products = db.collection('products').find({ ...(category === 'all' ? {} : { category }) }, { sort: { name: 1 } });
-  Promise.resolve(products).then((rows) => {
-    res.type('html').send(rows.map((product) => `
-      <article class="card product-card">
-        <div>
-          <span class="tag">${escapeHtml(product.category)}</span>
-          <h3>${escapeHtml(product.name)}</h3>
-        </div>
-        <strong>$${Number(product.price).toFixed(2)}</strong>
-      </article>
-    `).join(''));
-  }).catch(nextError(res));
-});
-
-app.get('/partials/articles', (req, res) => {
-  const articles = content.list('articles', { publishedOnly: true, limit: 20 });
-  res.type('html').send(articles.map((article) => `
-    <article class="card article-card">
-      <span class="tag">${escapeHtml(article.locale)}</span>
-      <h3>${escapeHtml(article.title)}</h3>
-      <p>${escapeHtml(article.body)}</p>
-      <small>Version ${article.version} · ${escapeHtml(article.updatedAt)}</small>
-    </article>
-  `).join(''));
-});
-
-app.post('/partials/products', (req, res) => {
-  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
-  const category = typeof req.body.category === 'string' ? req.body.category.trim() : '';
-  const price = Number(req.body.price);
-  if (!name || !category || !Number.isFinite(price) || price < 0) {
-    return res.status(422).type('html').send('<div class="notice error">Name, category, and a valid price are required.</div>');
+async function start() {
+  if (sqliteMode) {
+    db = new JsonDB.SqliteDatabase({ filename: path.join(dir, 'example.sqlite') });
+    content = new JsonDB.ContentService(db);
+    closeDatabase = () => db.close();
+  } else {
+    db = await new JsonDB().connect({ dir });
+    closeDatabase = async () => {};
   }
-  db.collection('products').insert({ name, category, price, published: true })
-    .then(() => res.status(201).type('html').send(`<div class="notice success">Added ${escapeHtml(name)}.</div><div hx-get="/partials/products?category=all" hx-trigger="load"></div>`))
-    .catch(nextError(res));
-});
 
-app.get('/health', (req, res) => res.json({ status: 'ok', database: filename }));
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
+  app.use(rateLimit({ windowMs: 60_000, limit: 100, standardHeaders: 'draft-8', legacyHeaders: false }));
+  app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+  app.use(express.static(path.join(__dirname, 'public')));
+
+  app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+
+  app.get('/health', (req, res) => res.json({ status: 'ok', backend: sqliteMode ? 'sqlite' : 'json', dir }));
+
+  app.get('/partials/products', async (req, res) => {
+    const category = typeof req.query.category === 'string' ? req.query.category : 'all';
+    const rows = await db.collection('products').find(category === 'all' ? {} : { category }, { sort: { name: 1 } });
+    res.type('html').send(rows.map((row) => `
+      <article class="card product-card"><div><span class="tag">${escapeHtml(row.category)}</span><h3>${escapeHtml(row.name)}</h3></div><strong>$${Number(row.price).toFixed(2)}</strong></article>
+    `).join(''));
+  });
+
+  app.get('/partials/articles', async (req, res) => {
+    let rows;
+    if (sqliteMode) rows = content.list('articles', { publishedOnly: true, limit: 20 });
+    else rows = await db.collection('articles').find({ status: 'published' }, { sort: { title: 1 }, limit: 20 });
+    res.type('html').send(rows.map((row) => `
+      <article class="card article-card"><span class="tag">${escapeHtml(row.locale || 'en')}</span><h3>${escapeHtml(row.title)}</h3><p>${escapeHtml(row.body)}</p></article>
+    `).join(''));
+  });
+
+  app.post('/partials/products', async (req, res) => {
+    const name = typeof req.body.name === 'string' ? req.body.name.trim().slice(0, 120) : '';
+    const category = typeof req.body.category === 'string' ? req.body.category.trim().slice(0, 40) : '';
+    const price = Number(req.body.price);
+    if (!name || !category || !Number.isFinite(price) || price < 0 || price > 1_000_000) {
+      return res.status(422).type('html').send('<div class="notice error">Name, category, and a valid price are required.</div>');
+    }
+    await db.collection('products').insert({ name, category, price, published: true });
+    res.status(201).type('html').send(`<div class="notice success">Added ${escapeHtml(name)}.</div><div hx-get="/partials/products?category=all" hx-trigger="load"></div>`);
+  });
+
+  app.use((error, req, res, next) => {
+    console.error(error);
+    res.status(500).type('html').send('<div class="notice error">Unable to complete the request.</div>');
+  });
+
+  const server = app.listen(port, host, () => {
+    console.log(`JsonDB HTMX example: http://${host}:${port}`);
+    console.log(`Backend: ${sqliteMode ? 'SQLite (opt-in)' : 'JSON files (default)'}`);
+    console.log(`Storage: ${dir}`);
+  });
+
+  async function close() {
+    server.close(async () => { await closeDatabase(); process.exit(0); });
+  }
+  process.on('SIGINT', close);
+  process.on('SIGTERM', close);
+}
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[character]));
 }
 
-function nextError(res) {
-  return (error) => {
-    console.error(error);
-    res.status(500).type('html').send('<div class="notice error">Unable to complete the request.</div>');
-  };
-}
-
-const server = app.listen(port, host, () => {
-  console.log(`JsonDB HTMX example: http://${host}:${port}`);
-  console.log(`Database: ${filename}`);
-});
-
-async function close() {
-  server.close(async () => {
-    await db.close();
-    process.exit(0);
-  });
-}
-
-process.on('SIGINT', close);
-process.on('SIGTERM', close);
+start().catch((error) => { console.error(error); process.exitCode = 1; });

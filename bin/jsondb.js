@@ -37,7 +37,7 @@ const openJsonDb = async (explicit) => {
 };
 const openDb = async (explicit, options = {}) => {
   const config = readConfig();
-  if (options.sqlite || config.backend === 'sqlite' || explicit && (explicit.endsWith('.sqlite') || explicit.endsWith('.db'))) {
+  if (options.sqlite || config.backend === 'sqlite' || explicit === ':memory:' || explicit === 'sqlite::memory:' || explicit && (explicit.endsWith('.sqlite') || explicit.endsWith('.db'))) {
     return new SqliteDatabase({ filename: explicit === ':memory:' ? ':memory:' : dbPath(explicit) });
   }
   return openJsonDb(explicit);
@@ -73,6 +73,7 @@ program
   .option('--db <file>', 'Database path for global convenience flags')
   .option('--dry-run', 'Preview global migration without writing')
   .option('--force', 'Overwrite generated files when using --create')
+  .option('--sqlite', 'Use the optional SQLite backend')
   .allowExcessArguments()
   .showHelpAfterError('(use --help for available commands)');
 
@@ -235,22 +236,21 @@ program.command('serve')
   });
 
 const LOGO = [
-  '     ██╗███████╗ ██████╗ ███╗   ██╗██████╗ ██████╗ ',
-  '     ██║██╔════╝██╔═══██╗████╗  ██║██╔══██╗██╔══██╗',
-  '     ██║███████╗██║   ██║██╔██╗ ██║██║  ██║██████╔╝',
-  '██   ██║╚════██║██║   ██║██║╚██╗██║██║  ██║██╔══██╗',
-  '╚█████╔╝███████║╚██████╔╝██║ ╚████║██████╔╝██████╔╝',
-  ' ╚════╝ ╚══════╝ ╚═════╝ ╚═╝  ╚═══╝╚═════╝ ╚═════╝ ',
+  '    ·····   ·······   ·······   ·······  ',
+  '      ··    ·        ·      ·   ·      ·  ',
+  '      ··    ·····    ·      ·   ·      ·  ',
+  '      ··    ·        ·      ·   ·      ·  ',
+  '      ··    ·······  ·······   ·······  ',
 ];
-const DOTTED_RULE = '  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·';
+const DOTTED_RULE = '  · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·';
 const italic = (text) => paint('3', text);
 const magenta = (text) => paint('35', text);
 const banner = () => {
   const lines = [];
-  lines.push(magenta(DOTTED_RULE));
-  LOGO.forEach((line, index) => lines.push(paint(index % 2 ? '1;96' : '1;95', line)));
-  lines.push(`  ${italic(paint('1;97', 'JsonDB'))}  ${paint('33', '◆')}  ${paint('36', '2.0.0-beta.1')}  ${paint('32', '●')}  ${dim('documents · content · local-first')}`);
-  lines.push(magenta(DOTTED_RULE));
+  lines.push(DOTTED_RULE);
+  LOGO.forEach((line) => lines.push(line));
+  lines.push(`  ${italic('JsonDB')}  ${paint('33', '◆')}  ${paint('36', pkg.version)}  ${paint('32', '●')}  ${dim('documents · content · local-first')}`);
+  lines.push(DOTTED_RULE);
   return lines.join('\n');
 };
 

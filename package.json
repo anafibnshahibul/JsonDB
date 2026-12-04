@@ -1,7 +1,7 @@
 {
   "name": "jsondb-lite-database",
-  "version": "2.0.0-beta.2",
-  "description": "Local-first JSON document database and dynamic content toolkit for Node.js",
+  "version": "2.0.0-beta.3",
+  "description": "JSON-file database by default, optional SQLite, dynamic content, and Express/HTMX support",
   "main": "index.js",
   "types": "index.d.ts",
   "exports": {
@@ -32,32 +32,30 @@
   "keywords": [
     "json",
     "database",
+    "json-file-database",
     "sqlite",
     "content-management",
     "typescript",
     "cli",
-    "simple-database",
-    "jsondb",
-    "local-first",
-    "json-database",
-    "json-document-database",
-    "json-document-store",
-    "document-store",
-    "express-api",
-    "database-api",
-    "embedded"
+    "embedded",
+    "express",
+    "htmx"
   ],
   "license": "MIT",
   "dependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
     "ajv": "^8.20.0",
-    "better-sqlite3": "^13.2.0",
     "commander": "^15.1.0",
     "dotenv": "^18.0.10",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^13.2.0"
   }
 }

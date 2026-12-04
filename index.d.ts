@@ -31,6 +31,7 @@ declare namespace JsonDB {
   interface Config {
     dir: string;
     pretty: boolean;
+    backend?: 'json' | 'sqlite';
     lock: { timeoutMs: number; staleMs: number; retryMs: number };
   }
 
@@ -120,6 +121,7 @@ declare namespace JsonDB {
     authenticate: (req: Request, res: Response, next: NextFunction) => unknown;
     bodyLimit?: string | number;
     maxPageSize?: number;
+    rateLimitOptions?: { windowMs?: number; limit?: number };
   }
 
   function createApi(options: ApiOptions): Router;
