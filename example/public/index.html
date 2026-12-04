@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JsonDB HTMX Example</title>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <style>
+    :root { color-scheme: dark; --ink:#edf2ff; --muted:#9ba6c4; --panel:#151a2d; --line:#293252; --accent:#7c87ff; --cyan:#53d5de; --green:#6ee7b7; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,ui-sans-serif,system-ui,sans-serif; background:radial-gradient(circle at top,#202a52 0,#0b0d18 42%,#080910 100%); color:var(--ink); min-height:100vh; }
+    .shell { max-width:1100px; margin:auto; padding:32px 20px 60px; }
+    nav { display:flex; align-items:center; justify-content:space-between; margin-bottom:42px; }
+    .logo { font-size:22px; font-weight:800; letter-spacing:-.04em; } .logo i { color:var(--cyan); }
+    .dot-rule { color:var(--accent); letter-spacing:.35em; } main { display:grid; gap:28px; }
+    .hero { display:grid; grid-template-columns:1.3fr .7fr; gap:24px; align-items:end; }
+    .hero h1 { font-size:clamp(42px,7vw,88px); line-height:.92; letter-spacing:-.07em; margin:0 0 18px; }
+    .hero h1 span { color:var(--cyan); }
+    .hero p { color:var(--muted); max-width:620px; line-height:1.7; }
+    .health { border:1px solid var(--line); background:rgba(21,26,45,.82); border-radius:18px; padding:18px; } .health strong { color:var(--green); }
+    .toolbar { display:flex; gap:10px; flex-wrap:wrap; margin:18px 0; }
+    button,.button { border:1px solid var(--line); color:var(--ink); background:#181d33; border-radius:999px; padding:10px 14px; cursor:pointer; }
+    button:hover,.button:hover { border-color:var(--accent); }
+    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; } .card { border:1px solid var(--line); background:rgba(21,26,45,.88); border-radius:16px; padding:18px; }
+    .product-card { display:flex; align-items:center; justify-content:space-between; } .product-card h3,.article-card h3 { margin:8px 0; }
+    .tag { color:var(--cyan); font-size:12px; text-transform:uppercase; letter-spacing:.12em; }
+    .form { display:grid; grid-template-columns:2fr 1.2fr 1fr auto; gap:10px; } input { width:100%; border:1px solid var(--line); border-radius:10px; background:#0d1120; color:var(--ink); padding:12px; }
+    .notice { border-radius:12px; padding:12px 14px; margin-bottom:12px; } .success { background:#123326; color:#8df5bd; } .error { background:#3a1923; color:#ff9aaa; }
+    .article-card p { color:var(--muted); line-height:1.6; } .article-card small { color:#7782a3; }
+    @media (max-width:800px) { .hero,.grid { grid-template-columns:1fr; } .form { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <nav><div class="logo"><i>◆</i> · JsonDB <em>2</em></div><div class="dot-rule">· · · · · · · ·</div></nav>
+    <main>
+      <section class="hero">
+        <div><h1>Local data.<br><span>Live pages.</span></h1><p>A complete HTMX example for JsonDB SQLite content, server-rendered fragments, dynamic filters, and optimistic UI updates.</p></div>
+        <aside class="health"><span>System status</span><div hx-get="/health" hx-trigger="load" hx-swap="innerHTML">Loading…</div></aside>
+      </section>
+
+      <section>
+        <div style="display:flex;justify-content:space-between;align-items:center"><h2>Products</h2><span class="tag">SQLite collection</span></div>
+        <div class="toolbar"><button hx-get="/partials/products?category=all" hx-target="#products">All</button><button hx-get="/partials/products?category=hardware" hx-target="#products">Hardware</button><button hx-get="/partials/products?category=office" hx-target="#products">Office</button></div>
+        <div id="products" class="grid" hx-get="/partials/products?category=all" hx-trigger="load"></div>
+
+        <form class="form" hx-post="/partials/products" hx-target="#product-form-result" hx-swap="innerHTML">
+          <input name="name" placeholder="Product name" required>
+          <input name="category" placeholder="Category" required>
+          <input name="price" type="number" min="0" step="0.01" placeholder="Price" required>
+          <button type="submit">Add product</button>
+        </form>
+        <div id="product-form-result" style="margin-top:12px"></div>
+      </section>
+
+      <section>
+        <div style="display:flex;justify-content:space-between;align-items:center"><h2>Published articles</h2><button hx-get="/partials/articles" hx-target="#articles" class="button">Refresh</button></div>
+        <div id="articles" class="grid" hx-get="/partials/articles" hx-trigger="load"></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

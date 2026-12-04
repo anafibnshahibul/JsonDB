@@ -1,0 +1,21 @@
+{
+  "$schema": "jsondb/2",
+  "name": "articles",
+  "records": [
+    {
+      "title": "Welcome to JsonDB",
+      "body": "A local-first content example.",
+      "tags": [
+        "jsondb",
+        "sqlite"
+      ],
+      "_id": "aec3f5fe-7116-4488-91a1-326ad04fd626",
+      "locale": "en",
+      "status": "published",
+      "version": 2,
+      "createdAt": "2026-12-03T07:07:22.185Z",
+      "updatedAt": "2026-12-03T07:07:22.186Z",
+      "publishedAt": "2026-12-03T07:07:22.186Z"
+    }
+  ]
+}

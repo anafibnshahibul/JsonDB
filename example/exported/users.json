@@ -1,0 +1,22 @@
+{
+  "$schema": "jsondb/2",
+  "name": "users",
+  "records": [
+    {
+      "name": "Ada",
+      "role": "admin",
+      "active": true,
+      "_id": "99002e6d-7b9d-4db3-940a-12c0b6021554",
+      "createdAt": "2026-12-03T07:11:06.533Z",
+      "updatedAt": "2026-12-03T07:11:06.533Z"
+    },
+    {
+      "name": "Lin",
+      "role": "author",
+      "active": true,
+      "_id": "4b3b4942-302c-4818-93d6-d9061378c030",
+      "createdAt": "2026-12-03T07:11:06.535Z",
+      "updatedAt": "2026-12-03T07:11:06.535Z"
+    }
+  ]
+}

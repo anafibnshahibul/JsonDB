@@ -4,7 +4,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { Command } = require('commander');
+require('dotenv').config({ quiet: true });
+const { Command, Help } = require('commander');
 const pkg = require('../package.json');
 const { SqliteDatabase, ContentService, createApi } = require('../index.js');
 
@@ -117,13 +118,16 @@ program.command('migrate')
   .option('--from <directory>', 'JSON collection directory', './data')
   .option('--db <file>', 'SQLite database path')
   .option('--dry-run', 'Validate and report without writing')
-  .action(async (options) => withDb(options.dryRun && !fs.existsSync(dbPath(options.db)) ? ':memory:' : options.db, async (db) => {
-    const report = await db.importDirectory(path.resolve(options.from), { dryRun: options.dryRun });
-    out(options.dryRun ? title('Migration preview') : title('Migration complete'));
-    report.forEach((item) => out(`  ${good('✓')} ${item.name}: ${item.records} records`));
-    if (!report.length) out(dim('No JSON collection files found.'));
-    out(dim('Original JSON files are retained. Back up the SQLite database before production migration.'));
-  }));
+  .action(async (options) => {
+    const preview = Boolean(options.dryRun || process.argv.includes('--dry-run'));
+    await withDb(preview ? ':memory:' : options.db, async (db) => {
+      const report = await db.importDirectory(path.resolve(options.from), { dryRun: preview });
+      out(preview ? title('Migration preview') : title('Migration complete'));
+      report.forEach((item) => out(`  ${good('✓')} ${item.name}: ${item.records} records`));
+      if (!report.length) out(dim('No JSON collection files found.'));
+      out(dim('Original JSON files are retained. Back up the SQLite database before production migration.'));
+    });
+  });
 
 program.command('backup <file>')
   .description('Create a consistent SQLite backup')
@@ -135,11 +139,14 @@ program.command('backup <file>')
 
 program.command('restore <file>')
   .description('Restore a SQLite database from a backup file')
-  .option('--db <file>', 'Destination database path', './data/jsondb.sqlite')
+  .option('--db <file>', 'Destination database path')
   .option('--force', 'Replace existing destination')
   .action(async (file, options) => {
     const source = path.resolve(file);
-    const target = path.resolve(options.db);
+    const dbIndex = process.argv.indexOf('--db');
+    const target = dbIndex >= 0 && process.argv[dbIndex + 1]
+      ? path.resolve(process.argv[dbIndex + 1])
+      : dbPath(options.db);
     if (!fs.existsSync(source)) throw new Error(`Backup does not exist: ${source}`);
     if (fs.existsSync(target) && !options.force) throw new Error(`Destination exists; pass --force to replace ${target}`);
     const check = new (require('better-sqlite3'))(source, { readonly: true });
@@ -164,10 +171,13 @@ program.command('import <directory>')
   .description('Import portable JSON collection files')
   .option('--db <file>', 'SQLite database path')
   .option('--dry-run', 'Validate and report without writing')
-  .action(async (directory, options) => withDb(options.db, async (db) => {
-    const report = await db.importDirectory(path.resolve(directory), { dryRun: options.dryRun });
-    report.forEach((item) => out(`${good(options.dryRun ? 'Valid' : 'Imported')} ${item.name}: ${item.records} records`));
-  }));
+  .action(async (directory, options) => {
+    const preview = Boolean(options.dryRun || process.argv.includes('--dry-run'));
+    await withDb(preview ? ':memory:' : options.db, async (db) => {
+      const report = await db.importDirectory(path.resolve(directory), { dryRun: preview });
+      report.forEach((item) => out(`${good(preview ? 'Valid' : 'Imported')} ${item.name}: ${item.records} records`));
+    });
+  });
 
 program.command('content:type <name>')
   .description('Register or update a content type from a JSON Schema file')
@@ -207,7 +217,35 @@ program.command('serve')
     process.on('SIGTERM', close);
   });
 
-program.addHelpText('before', `${title(' JsonDB 2')} ${dim('◆')} ${dim('documents · content · local-first')}\n\n`);
+const LOGO = [
+  '     ██╗███████╗ ██████╗ ███╗   ██╗██████╗ ██████╗ ',
+  '     ██║██╔════╝██╔═══██╗████╗  ██║██╔══██╗██╔══██╗',
+  '     ██║███████╗██║   ██║██╔██╗ ██║██║  ██║██████╔╝',
+  '██   ██║╚════██║██║   ██║██║╚██╗██║██║  ██║██╔══██╗',
+  '╚█████╔╝███████║╚██████╔╝██║ ╚████║██████╔╝██████╔╝',
+  ' ╚════╝ ╚══════╝ ╚═════╝ ╚═╝  ╚═══╝╚═════╝ ╚═════╝ ',
+];
+const DOTTED_RULE = '  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·  ·';
+const italic = (text) => paint('3', text);
+const magenta = (text) => paint('35', text);
+const banner = () => {
+  const lines = [];
+  lines.push(magenta(DOTTED_RULE));
+  LOGO.forEach((line, index) => lines.push(paint(index % 2 ? '1;96' : '1;95', line)));
+  lines.push(`  ${italic(paint('1;97', 'JsonDB'))}  ${paint('33', '◆')}  ${paint('36', '2.0.0-beta.1')}  ${paint('32', '●')}  ${dim('documents · content · local-first')}`);
+  lines.push(magenta(DOTTED_RULE));
+  return lines.join('\n');
+};
+
+program.configureHelp({
+  styleTitle: (titleText) => paint('1;93', titleText),
+  styleCommandText: (text) => paint('1;36', text),
+  styleDescriptionText: (text) => paint('37', text),
+  styleOptionText: (text) => paint('32', text),
+  styleArgumentText: (text) => paint('35', text),
+});
+
+program.addHelpText('before', `${banner()}\n\n`);
 
 async function handleGlobalAliases(args) {
   if (args.includes('--create')) {

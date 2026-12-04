@@ -1,0 +1,33 @@
+{
+  "$schema": "jsondb/2",
+  "name": "products",
+  "records": [
+    {
+      "name": "Mechanical Keyboard",
+      "category": "hardware",
+      "price": 79,
+      "published": true,
+      "_id": "8610ecc7-2764-4bd4-87c7-5e86738715a7",
+      "createdAt": "2026-12-03T07:07:22.113Z",
+      "updatedAt": "2026-12-03T07:07:22.113Z"
+    },
+    {
+      "name": "Wireless Mouse",
+      "category": "hardware",
+      "price": 49,
+      "published": true,
+      "_id": "c9a46f32-e869-45ea-adb4-054d19b84757",
+      "createdAt": "2026-12-03T07:07:22.113Z",
+      "updatedAt": "2026-12-03T07:07:22.113Z"
+    },
+    {
+      "name": "Desk Lamp",
+      "category": "office",
+      "price": 35,
+      "published": false,
+      "_id": "41435489-9146-483a-9d3a-fc06ef59d8e4",
+      "createdAt": "2026-12-03T07:07:22.113Z",
+      "updatedAt": "2026-12-03T07:07:22.113Z"
+    }
+  ]
+}

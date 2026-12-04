@@ -1,0 +1,17 @@
+{
+  "$schema": "jsondb/2",
+  "name": "pages",
+  "records": [
+    {
+      "title": "About",
+      "slug": "about",
+      "body": "About this JsonDB example.",
+      "_id": "fcbf84b9-a9c2-442c-aa5a-bdd704c7a044",
+      "locale": "en",
+      "status": "draft",
+      "version": 1,
+      "createdAt": "2026-12-03T07:07:22.188Z",
+      "updatedAt": "2026-12-03T07:07:22.188Z"
+    }
+  ]
+}

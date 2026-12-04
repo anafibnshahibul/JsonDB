@@ -1,0 +1,4 @@
+[
+  { "name": "Ada", "role": "admin", "active": true },
+  { "name": "Lin", "role": "author", "active": true }
+]
