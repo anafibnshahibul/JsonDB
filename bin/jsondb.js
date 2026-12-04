@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 require('dotenv').config({ quiet: true });
 const { Command, Help } = require('commander');
 const pkg = require('../package.json');
-const { SqliteDatabase, ContentService, createApi } = require('../index.js');
+const { SqliteDatabase, ContentService, createApi, JsonDB } = require('../index.js');
 
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
 const paint = (code, value) => color ? `\u001b[${code}m${value}\u001b[0m` : value;
@@ -24,12 +24,29 @@ const readConfig = () => {
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('jsondb.config.json must contain an object');
   return config;
 };
-const dbPath = (explicit) => explicit === ':memory:' ? explicit : path.resolve(explicit || readConfig().database || './data/jsondb.sqlite');
-const openDb = (explicit) => new SqliteDatabase({ filename: dbPath(explicit) });
-const withDb = async (explicit, fn) => {
-  const db = openDb(explicit);
-  try { await fn(db); } finally { await db.close(); }
+const dbPath = (explicit) => {
+  const config = readConfig();
+  if (explicit === ':memory:' || explicit === 'sqlite::memory:' ) return explicit;
+  if (explicit) return path.resolve(explicit);
+  if (config.database) return path.resolve(config.database);
+  return path.resolve(config.dir || './data');
 };
+const openJsonDb = async (explicit) => {
+  const dir = explicit && explicit !== ':memory:' ? path.resolve(explicit) : path.resolve(readConfig().dir || './data');
+  return new JsonDB().connect({ dir, pretty: readConfig().pretty !== false });
+};
+const openDb = async (explicit, options = {}) => {
+  const config = readConfig();
+  if (options.sqlite || config.backend === 'sqlite' || explicit && (explicit.endsWith('.sqlite') || explicit.endsWith('.db'))) {
+    return new SqliteDatabase({ filename: explicit === ':memory:' ? ':memory:' : dbPath(explicit) });
+  }
+  return openJsonDb(explicit);
+};
+const withDb = async (explicit, fn, options = {}) => {
+  const db = await openDb(explicit, options);
+  try { await fn(db); } finally { if (typeof db.close === 'function') await db.close(); }
+};
+
 const ensureParent = (target) => fs.mkdirSync(path.dirname(path.resolve(target)), { recursive: true });
 
 async function createProject(directory = '.', { force = false } = {}) {
@@ -37,10 +54,10 @@ async function createProject(directory = '.', { force = false } = {}) {
   fs.mkdirSync(root, { recursive: true });
   const configFile = path.join(root, 'jsondb.config.json');
   if (fs.existsSync(configFile) && !force) throw new Error(`Refusing to overwrite ${configFile}; pass --force to replace it`);
-  fs.writeFileSync(configFile, JSON.stringify({ database: './data/jsondb.sqlite' }, null, 2) + '\n');
+  fs.writeFileSync(configFile, JSON.stringify({ backend: 'json', dir: './data', pretty: true }, null, 2) + '\n');
   const example = path.join(root, 'jsondb-example.js');
   if (!fs.existsSync(example) || force) {
-    fs.writeFileSync(example, `const { SqliteDatabase } = require('jsondb-lite-database');\n\nasync function main() {\n  const db = new SqliteDatabase({ filename: './data/jsondb.sqlite' });\n  const posts = db.collection('posts');\n  await posts.insert({ title: 'Hello JsonDB', published: true });\n  console.log(await posts.find({ published: true }));\n  await db.close();\n}\n\nmain().catch((error) => { console.error(error); process.exitCode = 1; });\n`);
+    fs.writeFileSync(example, `const JsonDB = require('jsondb-lite-database');\n\nasync function main() {\n  const db = await new JsonDB().connect({ dir: './data' });\n  const posts = db.collection('posts');\n  await posts.insert({ title: 'Hello JsonDB', published: true });\n  console.log(await posts.find({ published: true }));\n}\n\nmain().catch((error) => { console.error(error); process.exitCode = 1; });\n`);
   }
   out(`${good('Created')} ${path.relative(process.cwd(), configFile) || 'jsondb.config.json'}`);
   out(`${good('Created')} ${path.relative(process.cwd(), example)}`);
